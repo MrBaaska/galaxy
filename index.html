@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Сансрын 3D Аялал</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Inter:wght@300;400;500;600&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #02030a;
+    --panel: rgba(6, 10, 30, 0.92);
+    --border: rgba(100, 160, 255, 0.15);
+    --accent: #4fc3f7;
+    --accent2: #7c4dff;
+    --gold: #ffb300;
+    --green: #00e676;
+    --red: #ff5252;
+    --text: #e8eaf6;
+    --muted: #7986cb;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    height: 100vh;
+    display: flex;
+    overflow: hidden;
+  }
+
+  /* ===== 3D CANVAS ===== */
+  #three-canvas {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 0;
+  }
+
+  .universe-side {
+    flex: 1;
+    position: relative;
+    height: 100vh;
+  }
+
+  /* Planet tooltip */
+  #planet-tooltip {
+    position: fixed;
+    background: rgba(6,10,40,0.95);
+    border: 1px solid var(--accent);
+    border-radius: 10px;
+    padding: 12px 16px;
+    pointer-events: none;
+    z-index: 100;
+    display: none;
+    max-width: 200px;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 0 20px rgba(79,195,247,0.3);
+  }
+  #planet-tooltip .pt-name { font-family: 'Orbitron', sans-serif; font-size: 13px; color: var(--accent); margin-bottom: 4px; }
+  #planet-tooltip .pt-info { font-size: 12px; color: var(--muted); line-height: 1.5; }
+
+  /* ===== RIGHT PANEL ===== */
+  .panel {
+    width: 440px;
+    min-width: 380px;
+    height: 100vh;
+    background: var(--panel);
+    backdrop-filter: blur(20px);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    z-index: 10;
+    overflow: hidden;
+  }
+
+  .panel-header {
+    padding: 22px 24px 16px;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(180deg, rgba(79,195,247,0.06) 0%, transparent 100%);
+    flex-shrink: 0;
+  }
+
+  .panel-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .panel-title .icon { font-size: 20px; }
+  .panel-subtitle { font-size: 12px; color: var(--muted); margin-top: 4px; letter-spacing: 0.5px; }
+
+  /* TABS */
+  .tabs {
+    display: flex;
+    gap: 0;
+    padding: 16px 24px 0;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .tab {
+    padding: 10px 18px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    color: var(--muted);
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab:hover:not(.active) { color: var(--text); }
+
+  /* TAB CONTENT */
+  .tab-content { display: none; flex: 1; overflow-y: auto; flex-direction: column; }
+  .tab-content.active { display: flex; }
+
+  /* ===== FORM (Tab 1) ===== */
+  .form-wrap { padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; }
+
+  .field label {
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+
+  input, select, textarea {
+    width: 100%;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 11px 14px;
+    color: var(--text);
+    font-size: 13px;
+    font-family: 'Inter', sans-serif;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  input:focus, select:focus, textarea:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(79,195,247,0.1);
+  }
+  select option { background: #0d1133; }
+  textarea { resize: vertical; min-height: 90px; }
+
+  .btn-save {
+    background: linear-gradient(135deg, #4fc3f7, #7c4dff);
+    color: #fff;
+    border: none;
+    padding: 13px;
+    border-radius: 10px;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-transform: uppercase;
+    box-shadow: 0 4px 20px rgba(79,195,247,0.25);
+  }
+  .btn-save:hover { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(79,195,247,0.4); }
+  .btn-save:active { transform: translateY(0); }
+
+  /* ===== ADD PLANET (Tab 2) ===== */
+  .add-planet-wrap { padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; }
+
+  .color-row { display: flex; gap: 8px; align-items: center; }
+  .color-row input[type="color"] { width: 44px; height: 44px; padding: 2px; border-radius: 8px; cursor: pointer; flex-shrink: 0; }
+  .color-presets { display: flex; gap: 6px; flex-wrap: wrap; }
+  .color-preset { width: 28px; height: 28px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; transition: border-color 0.2s, transform 0.15s; }
+  .color-preset:hover { transform: scale(1.15); border-color: rgba(255,255,255,0.5); }
+
+  .range-row { display: flex; align-items: center; gap: 12px; }
+  .range-row input[type="range"] { flex: 1; accent-color: var(--accent); }
+  .range-val { font-family: 'Orbitron', sans-serif; font-size: 12px; color: var(--accent); min-width: 30px; text-align: right; }
+
+  .btn-add-planet {
+    background: linear-gradient(135deg, #00e676, #1de9b6);
+    color: #002212;
+    border: none;
+    padding: 13px;
+    border-radius: 10px;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-transform: uppercase;
+  }
+  .btn-add-planet:hover { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(0,230,118,0.35); }
+
+  /* ===== NOTES LIST (Tab 3) ===== */
+  .notes-wrap { padding: 16px 24px; display: flex; flex-direction: column; gap: 10px; }
+
+  .filter-row {
+    display: flex; gap: 8px; flex-wrap: wrap; padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .filter-chip {
+    padding: 5px 12px; border-radius: 20px; font-size: 11px; font-weight: 600;
+    letter-spacing: 0.8px; cursor: pointer; transition: all 0.2s;
+    border: 1px solid var(--border); color: var(--muted); background: transparent;
+    text-transform: uppercase;
+  }
+  .filter-chip.active { background: var(--accent); color: #000; border-color: var(--accent); }
+  .filter-chip:hover:not(.active) { border-color: var(--accent); color: var(--accent); }
+
+  .note-card {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    position: relative;
+    animation: slideIn 0.3s ease;
+    transition: border-color 0.2s;
+  }
+  .note-card:hover { border-color: rgba(79,195,247,0.35); }
+  @keyframes slideIn { from { opacity:0; transform: translateY(8px); } to { opacity:1; transform: translateY(0); } }
+
+  .note-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+  .note-author { font-family: 'Orbitron', sans-serif; font-size: 11px; color: var(--accent); font-weight: 700; }
+  .note-planet-tag {
+    font-size: 10px; font-weight: 600; padding: 2px 8px; border-radius: 20px;
+    background: rgba(124,77,255,0.2); border: 1px solid rgba(124,77,255,0.4); color: #b39ddb;
+    letter-spacing: 0.5px;
+  }
+  .note-text { font-size: 13px; color: #cfd8dc; line-height: 1.55; }
+  .note-delete {
+    position: absolute; top: 10px; right: 10px;
+    background: transparent; border: none; color: var(--red);
+    font-size: 14px; cursor: pointer; padding: 4px 6px;
+    border-radius: 6px; transition: background 0.15s;
+    line-height: 1;
+  }
+  .note-delete:hover { background: rgba(255,82,82,0.1); }
+
+  .empty-state { text-align: center; padding: 40px 20px; }
+  .empty-state .es-icon { font-size: 36px; margin-bottom: 10px; opacity: 0.4; }
+  .empty-state p { font-size: 13px; color: var(--muted); line-height: 1.6; }
+
+  /* STATS BAR */
+  .stats-bar {
+    display: flex; gap: 0; border-top: 1px solid var(--border); flex-shrink: 0;
+    background: rgba(0,0,0,0.3);
+  }
+  .stat { flex: 1; padding: 12px; text-align: center; border-right: 1px solid var(--border); }
+  .stat:last-child { border-right: none; }
+  .stat-num { font-family: 'Orbitron', sans-serif; font-size: 18px; font-weight: 700; color: var(--accent); }
+  .stat-lbl { font-size: 10px; color: var(--muted); margin-top: 2px; text-transform: uppercase; letter-spacing: 0.8px; }
+
+  /* SCROLLBAR */
+  ::-webkit-scrollbar { width: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(79,195,247,0.3); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<!-- 3D Universe -->
+<div class="universe-side">
+  <canvas id="three-canvas"></canvas>
+  <div id="planet-tooltip">
+    <div class="pt-name" id="tt-name"></div>
+    <div class="pt-info" id="tt-info"></div>
+  </div>
+</div>
+
+<!-- Right Panel -->
+<div class="panel">
+  <div class="panel-header">
+    <div class="panel-title"><span class="icon">🛸</span> Сансрын Тэмдэглэл</div>
+    <div class="panel-subtitle">Судалгааны самбар · Бодитой 3D аялал</div>
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('record')">📝 Тэмдэглэл</div>
+    <div class="tab" onclick="switchTab('planet')">🪐 Гариг нэмэх</div>
+    <div class="tab" onclick="switchTab('notes')">📚 Архив</div>
+  </div>
+
+  <!-- TAB 1: Record -->
+  <div class="tab-content active" id="tab-record">
+    <div class="form-wrap">
+      <div class="field">
+        <label>Судлаачийн нэр</label>
+        <input type="text" id="studentName" placeholder="Нэрээ бичнэ үү...">
+      </div>
+      <div class="field">
+        <label>Судалсан биет</label>
+        <select id="spaceObject">
+          <option value="Нар">☀️ Нар — Төв од</option>
+          <option value="Меркури">⚫ Меркури — Хамгийн жижиг</option>
+          <option value="Венер">🟠 Венер — Хамгийн халуун</option>
+          <option value="Дэлхий">🌍 Дэлхий — Бидний гэр</option>
+          <option value="Сар">🌕 Сар — Дэлхийн дагуул</option>
+          <option value="Ангараг">🔴 Ангараг — Улаан гариг</option>
+          <option value="Бархасбадь">🟤 Бархасбадь — Хамгийн том</option>
+          <option value="Санчир">💛 Санчир — Цагираг гариг</option>
+          <option value="Тэнгэрийн ван">🔵 Тэнгэрийн ван</option>
+          <option value="Далай ван">💙 Далай ван — Хамгийн хол</option>
+          <option value="Бусад">✨ Бусад сансрын биет</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Олж мэдсэн зүйл</label>
+        <textarea id="knowledgeText" placeholder="Өнөөдөр юу сурч мэдэв? Сонирхолтой баримтаа бичнэ үү..."></textarea>
+      </div>
+      <button class="btn-save" onclick="saveNote()">🚀 Тэмдэглэлд хадгалах</button>
+    </div>
+  </div>
+
+  <!-- TAB 2: Add Planet -->
+  <div class="tab-content" id="tab-planet">
+    <div class="add-planet-wrap">
+      <div class="field">
+        <label>Гарагийн нэр</label>
+        <input type="text" id="newPlanetName" placeholder="Жнь: Плутон, Церера...">
+      </div>
+      <div class="field">
+        <label>Гарагийн өнгө</label>
+        <div class="color-row">
+          <input type="color" id="newPlanetColor" value="#e74c3c">
+          <div class="color-presets">
+            <div class="color-preset" style="background:#e74c3c" onclick="setColor('#e74c3c')" title="Улаан"></div>
+            <div class="color-preset" style="background:#3498db" onclick="setColor('#3498db')" title="Цэнхэр"></div>
+            <div class="color-preset" style="background:#2ecc71" onclick="setColor('#2ecc71')" title="Ногоон"></div>
+            <div class="color-preset" style="background:#f39c12" onclick="setColor('#f39c12')" title="Шар"></div>
+            <div class="color-preset" style="background:#9b59b6" onclick="setColor('#9b59b6')" title="Нил ягаан"></div>
+            <div class="color-preset" style="background:#1abc9c" onclick="setColor('#1abc9c')" title="Заан"></div>
+            <div class="color-preset" style="background:#e67e22" onclick="setColor('#e67e22')" title="Улбар шар"></div>
+            <div class="color-preset" style="background:#ecf0f1" onclick="setColor('#ecf0f1')" title="Цагаан"></div>
+          </div>
+        </div>
+      </div>
+      <div class="field">
+        <label>Хэмжээ <span id="sizeVal" style="color:var(--accent);font-family:'Orbitron',sans-serif;font-size:11px;"></span></label>
+        <div class="range-row">
+          <span style="font-size:11px;color:var(--muted)">Жижиг</span>
+          <input type="range" id="newPlanetSize" min="0.3" max="2.5" step="0.1" value="1" oninput="document.getElementById('sizeVal').textContent=this.value+'x'">
+          <span style="font-size:11px;color:var(--muted)">Том</span>
+        </div>
+      </div>
+      <div class="field">
+        <label>Тойрог замын зай <span id="distVal" style="color:var(--accent);font-family:'Orbitron',sans-serif;font-size:11px;"></span></label>
+        <div class="range-row">
+          <span style="font-size:11px;color:var(--muted)">Ойр</span>
+          <input type="range" id="newPlanetDist" min="4" max="20" step="0.5" value="10" oninput="document.getElementById('distVal').textContent=this.value+'AU'">
+          <span style="font-size:11px;color:var(--muted)">Хол</span>
+        </div>
+      </div>
+      <div class="field">
+        <label>Тайлбар мэдээлэл</label>
+        <textarea id="newPlanetDesc" placeholder="Энэ гарагийн тухай товч тайлбар..." style="min-height:70px;"></textarea>
+      </div>
+      <button class="btn-add-planet" onclick="addCustomPlanet()">🪐 Гариг нэмэх</button>
+    </div>
+  </div>
+
+  <!-- TAB 3: Archive -->
+  <div class="tab-content" id="tab-notes">
+    <div class="notes-wrap">
+      <div class="filter-row" id="filterRow">
+        <div class="filter-chip active" onclick="filterNotes('Бүгд')">Бүгд</div>
+      </div>
+      <div id="notesContainer"></div>
+    </div>
+  </div>
+
+  <div class="stats-bar">
+    <div class="stat"><div class="stat-num" id="statNotes">0</div><div class="stat-lbl">Тэмдэглэл</div></div>
+    <div class="stat"><div class="stat-num" id="statPlanets">8</div><div class="stat-lbl">Гаригууд</div></div>
+    <div class="stat"><div class="stat-num" id="statExplorers">0</div><div class="stat-lbl">Судлаачид</div></div>
+  </div>
+</div>
+
+<!-- Three.js CDN -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ===================== THREE.JS 3D SCENE =====================
+const canvas = document.getElementById('three-canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
+camera.position.set(0, 18, 30);
+camera.lookAt(0, 0, 0);
+
+function resizeRenderer() {
+  const side = canvas.parentElement;
+  const w = side.clientWidth, h = side.clientHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+resizeRenderer();
+window.addEventListener('resize', resizeRenderer);
+
+// Ambient + Sun point light
+scene.add(new THREE.AmbientLight(0x111133, 0.5));
+const sunLight = new THREE.PointLight(0xfff5cc, 2.5, 200);
+sunLight.castShadow = true;
+scene.add(sunLight);
+
+// Stars background
+(function addStars() {
+  const geo = new THREE.BufferGeometry();
+  const verts = [];
+  for (let i = 0; i < 3000; i++) {
+    const r = 200 + Math.random() * 300;
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(2 * Math.random() - 1);
+    verts.push(r * Math.sin(phi) * Math.cos(theta), r * Math.cos(phi), r * Math.sin(phi) * Math.sin(theta));
+  }
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  const mat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.35, sizeAttenuation: true });
+  scene.add(new THREE.Points(geo, mat));
+})();
+
+// Sun
+const sunGeo = new THREE.SphereGeometry(1.8, 32, 32);
+const sunMat = new THREE.MeshBasicMaterial({ color: 0xffdd44 });
+const sunMesh = new THREE.Mesh(sunGeo, sunMat);
+scene.add(sunMesh);
+// Sun glow
+const glowGeo = new THREE.SphereGeometry(2.4, 32, 32);
+const glowMat = new THREE.MeshBasicMaterial({ color: 0xff8800, transparent: true, opacity: 0.12, side: THREE.FrontSide });
+scene.add(new THREE.Mesh(glowGeo, glowMat));
+
+// Planet data
+const PLANET_DATA = [
+  { name: 'Меркури', color: 0x9e9e9e, size: 0.28, dist: 3.5,  speed: 0.047, info: 'Хамгийн жижиг гариг. Нарны хамгийн ойр тойргийг туулдаг.', rings: false },
+  { name: 'Венер',   color: 0xe8a44a, size: 0.45, dist: 5.5,  speed: 0.035, info: 'Сансрын хамгийн халуун гариг. Хүхэл хүчлийн үүл бүхий.', rings: false },
+  { name: 'Дэлхий',  color: 0x4488cc, size: 0.5,  dist: 7.5,  speed: 0.029, info: 'Бидний гэр. Амьдрал бүхий цорын ганц мэдэгдсэн гариг.', rings: false, moon: true },
+  { name: 'Ангараг', color: 0xcc4422, size: 0.38, dist: 10.0, speed: 0.024, info: 'Улаан гариг. NASA-гийн Perseverance тэнгэрэгч судалж байна.', rings: false },
+  { name: 'Бархасбадь', color: 0xc8a87a, size: 1.1, dist: 13.5, speed: 0.013, info: 'Хамгийн том гариг. 95 гаруй дагуултай.', rings: false },
+  { name: 'Санчир',  color: 0xe0c87a, size: 0.9,  dist: 17.0, speed: 0.009, info: 'Алдарт цагирагтай гариг. Цагираг нь мөс, чулуунаас тогтсон.', rings: true },
+  { name: 'Тэнгэрийн ван', color: 0x88ccee, size: 0.65, dist: 20.0, speed: 0.006, info: 'Мөсөн аварга. Хажуу тийш эргэдэг өвөрмөц гариг.', rings: false },
+  { name: 'Далай ван', color: 0x4466bb, size: 0.62, dist: 23.0, speed: 0.005, info: 'Нарнаас хамгийн хол гариг. Салхи нь 2100 км/цаг хурдтай.', rings: false },
+];
+
+const planetMeshes = [];
+const orbitAngles = PLANET_DATA.map(() => Math.random() * Math.PI * 2);
+const customPlanets = [];
+
+function createOrbitLine(dist) {
+  const points = [];
+  for (let i = 0; i <= 128; i++) {
+    const a = (i / 128) * Math.PI * 2;
+    points.push(new THREE.Vector3(Math.cos(a) * dist, 0, Math.sin(a) * dist));
+  }
+  const geo = new THREE.BufferGeometry().setFromPoints(points);
+  const mat = new THREE.LineBasicMaterial({ color: 0x334477, transparent: true, opacity: 0.35 });
+  return new THREE.Line(geo, mat);
+}
+
+function createPlanetMesh(data, angleInit) {
+  // Orbit line
+  scene.add(createOrbitLine(data.dist));
+
+  // Planet sphere
+  const geo = new THREE.SphereGeometry(data.size, 32, 32);
+  const mat = new THREE.MeshPhongMaterial({
+    color: data.color,
+    shininess: 40,
+    specular: new THREE.Color(0x333333),
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.userData = { dist: data.dist, speed: data.speed, angle: angleInit, name: data.name, info: data.info, size: data.size };
+  scene.add(mesh);
+
+  // Rings (Saturn)
+  if (data.rings) {
+    const rGeo = new THREE.RingGeometry(data.size * 1.5, data.size * 2.5, 64);
+    const rMat = new THREE.MeshBasicMaterial({ color: 0xd4b87a, side: THREE.DoubleSide, transparent: true, opacity: 0.6 });
+    const ring = new THREE.Mesh(rGeo, rMat);
+    ring.rotation.x = Math.PI / 3;
+    mesh.add(ring);
+  }
+
+  // Moon (Earth only)
+  if (data.moon) {
+    const mGeo = new THREE.SphereGeometry(0.13, 16, 16);
+    const mMat = new THREE.MeshPhongMaterial({ color: 0xaaaaaa });
+    const moon = new THREE.Mesh(mGeo, mMat);
+    moon.userData.moonAngle = 0;
+    moon.userData.moonDist = data.size + 0.5;
+    mesh.add(moon);
+    mesh.userData.moon = moon;
+  }
+
+  // Label sprite
+  const canvas2d = document.createElement('canvas');
+  canvas2d.width = 256; canvas2d.height = 64;
+  const ctx = canvas2d.getContext('2d');
+  ctx.fillStyle = 'rgba(0,0,0,0)';
+  ctx.fillRect(0,0,256,64);
+  ctx.font = 'bold 24px Inter, sans-serif';
+  ctx.fillStyle = '#7ec8e3';
+  ctx.textAlign = 'center';
+  ctx.fillText(data.name, 128, 38);
+  const tex = new THREE.CanvasTexture(canvas2d);
+  const spriteMat = new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0.8 });
+  const sprite = new THREE.Sprite(spriteMat);
+  sprite.scale.set(3, 0.75, 1);
+  sprite.position.y = data.size + 0.7;
+  mesh.add(sprite);
+
+  return mesh;
+}
+
+PLANET_DATA.forEach((d, i) => {
+  const m = createPlanetMesh(d, orbitAngles[i]);
+  planetMeshes.push(m);
+});
+
+// ===== MOUSE HOVER =====
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2(-9999, -9999);
+const tooltip = document.getElementById('planet-tooltip');
+const ttName = document.getElementById('tt-name');
+const ttInfo = document.getElementById('tt-info');
+
+canvas.addEventListener('mousemove', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+  raycaster.setFromCamera(mouse, camera);
+  const allMeshes = [...planetMeshes, ...customPlanets.map(c => c.mesh), sunMesh];
+  const hits = raycaster.intersectObjects(allMeshes, false);
+  if (hits.length > 0) {
+    const obj = hits[0].object;
+    const d = obj.userData;
+    ttName.textContent = d.name || 'Нар';
+    ttInfo.textContent = d.info || 'Манай нарны аймгийн төв од.';
+    tooltip.style.display = 'block';
+    tooltip.style.left = (e.clientX + 14) + 'px';
+    tooltip.style.top = (e.clientY - 10) + 'px';
+    canvas.style.cursor = 'pointer';
+  } else {
+    tooltip.style.display = 'none';
+    canvas.style.cursor = 'default';
+  }
+});
+canvas.addEventListener('mouseleave', () => { tooltip.style.display = 'none'; });
+
+// ===== CAMERA DRAG =====
+let isDragging = false, prevMouse = { x: 0, y: 0 };
+let camTheta = 0.5, camPhi = 0.55, camRadius = 32;
+function updateCamera() {
+  camera.position.x = camRadius * Math.sin(camPhi) * Math.sin(camTheta);
+  camera.position.y = camRadius * Math.cos(camPhi);
+  camera.position.z = camRadius * Math.sin(camPhi) * Math.cos(camTheta);
+  camera.lookAt(0, 0, 0);
+}
+updateCamera();
+
+canvas.addEventListener('mousedown', e => { isDragging = true; prevMouse = { x: e.clientX, y: e.clientY }; });
+window.addEventListener('mouseup', () => { isDragging = false; });
+window.addEventListener('mousemove', e => {
+  if (!isDragging) return;
+  const dx = e.clientX - prevMouse.x, dy = e.clientY - prevMouse.y;
+  camTheta -= dx * 0.005; camPhi = Math.max(0.15, Math.min(Math.PI - 0.15, camPhi + dy * 0.005));
+  prevMouse = { x: e.clientX, y: e.clientY };
+  updateCamera();
+});
+canvas.addEventListener('wheel', e => {
+  camRadius = Math.max(8, Math.min(80, camRadius + e.deltaY * 0.05));
+  updateCamera();
+});
+
+// Touch support
+let lastTouch = null;
+canvas.addEventListener('touchstart', e => { lastTouch = e.touches[0]; });
+canvas.addEventListener('touchmove', e => {
+  if (!lastTouch) return;
+  const t = e.touches[0];
+  const dx = t.clientX - lastTouch.clientX, dy = t.clientY - lastTouch.clientY;
+  camTheta -= dx * 0.006; camPhi = Math.max(0.15, Math.min(Math.PI - 0.15, camPhi + dy * 0.006));
+  lastTouch = t; updateCamera(); e.preventDefault();
+}, { passive: false });
+
+// ===== ANIMATION LOOP =====
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = clock.getDelta();
+
+  // Sun pulse
+  const pulse = 1 + 0.04 * Math.sin(Date.now() * 0.002);
+  sunMesh.scale.setScalar(pulse);
+
+  // Planets orbit
+  planetMeshes.forEach(m => {
+    m.userData.angle += m.userData.speed * dt * 5;
+    m.position.x = Math.cos(m.userData.angle) * m.userData.dist;
+    m.position.z = Math.sin(m.userData.angle) * m.userData.dist;
+    m.rotation.y += dt * 0.3;
+    if (m.userData.moon) {
+      m.userData.moon.userData.moonAngle += dt * 1.5;
+      m.userData.moon.position.x = Math.cos(m.userData.moon.userData.moonAngle) * m.userData.moon.userData.moonDist;
+      m.userData.moon.position.z = Math.sin(m.userData.moon.userData.moonAngle) * m.userData.moon.userData.moonDist;
+    }
+  });
+
+  // Custom planets
+  customPlanets.forEach(cp => {
+    cp.angle += cp.speed * dt * 5;
+    cp.mesh.position.x = Math.cos(cp.angle) * cp.dist;
+    cp.mesh.position.z = Math.sin(cp.angle) * cp.dist;
+    cp.mesh.rotation.y += dt * 0.3;
+  });
+
+  renderer.render(scene, camera);
+}
+animate();
+
+// ===================== UI LOGIC =====================
+
+// TABS
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach((t, i) => {
+    const ids = ['record','planet','notes'];
+    t.classList.toggle('active', ids[i] === name);
+  });
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  if (name === 'notes') displayNotes();
+}
+
+// SAVE NOTE
+function saveNote() {
+  const name = document.getElementById('studentName').value.trim();
+  const obj = document.getElementById('spaceObject').value;
+  const text = document.getElementById('knowledgeText').value.trim();
+  if (!name || !text) { showToast('Нэр болон тэмдэглэлээ бичнэ үү! 🌟', 'warn'); return; }
+  const notes = getNotes();
+  notes.push({ id: Date.now(), studentName: name, spaceObject: obj, content: text });
+  setNotes(notes);
+  document.getElementById('knowledgeText').value = '';
+  updateStats();
+  showToast('Тэмдэглэл хадгалагдлаа 🚀', 'ok');
+}
+
+// DISPLAY NOTES
+let activeFilter = 'Бүгд';
+function displayNotes() {
+  const notes = getNotes();
+  const container = document.getElementById('notesContainer');
+
+  // Build filter chips
+  const filterRow = document.getElementById('filterRow');
+  const planets = [...new Set(notes.map(n => n.spaceObject))];
+  filterRow.innerHTML = `<div class="filter-chip ${activeFilter==='Бүгд'?'active':''}" onclick="filterNotes('Бүгд')">Бүгд</div>`;
+  planets.forEach(p => {
+    filterRow.innerHTML += `<div class="filter-chip ${activeFilter===p?'active':''}" onclick="filterNotes('${p}')">${p}</div>`;
+  });
+
+  const filtered = activeFilter === 'Бүгд' ? notes : notes.filter(n => n.spaceObject === activeFilter);
+  container.innerHTML = '';
+  if (filtered.length === 0) {
+    container.innerHTML = `<div class="empty-state"><div class="es-icon">🔭</div><p>Тэмдэглэл байхгүй байна.<br>Анхны нээлтээ бичнэ үү!</p></div>`;
+    return;
+  }
+  [...filtered].reverse().forEach(note => {
+    const card = document.createElement('div');
+    card.className = 'note-card';
+    card.innerHTML = `
+      <button class="note-delete" onclick="deleteNote(${note.id})" title="Устгах">✕</button>
+      <div class="note-meta">
+        <span class="note-author">👨‍🚀 ${note.studentName}</span>
+        <span class="note-planet-tag">🪐 ${note.spaceObject}</span>
+      </div>
+      <div class="note-text">${note.content}</div>`;
+    container.appendChild(card);
+  });
+}
+
+function filterNotes(filter) {
+  activeFilter = filter;
+  displayNotes();
+}
+
+function deleteNote(id) {
+  let notes = getNotes().filter(n => n.id !== id);
+  setNotes(notes);
+  displayNotes();
+  updateStats();
+}
+
+// ADD CUSTOM PLANET
+function addCustomPlanet() {
+  const name = document.getElementById('newPlanetName').value.trim();
+  const colorHex = document.getElementById('newPlanetColor').value;
+  const size = parseFloat(document.getElementById('newPlanetSize').value);
+  const dist = parseFloat(document.getElementById('newPlanetDist').value);
+  const desc = document.getElementById('newPlanetDesc').value.trim();
+  if (!name) { showToast('Гарагийн нэр оруулна уу! 🪐', 'warn'); return; }
+
+  const color = parseInt(colorHex.replace('#', '0x'));
+  scene.add(createOrbitLine(dist));
+
+  const geo = new THREE.SphereGeometry(size * 0.5, 32, 32);
+  const mat = new THREE.MeshPhongMaterial({ color, shininess: 50 });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.userData = { dist, speed: 0.008 + Math.random() * 0.02, name, info: desc || `Шинэ гариг: ${name}`, size: size * 0.5 };
+  scene.add(mesh);
+
+  // Label
+  const c2 = document.createElement('canvas'); c2.width = 256; c2.height = 64;
+  const ctx2 = c2.getContext('2d');
+  ctx2.font = 'bold 22px Inter'; ctx2.fillStyle = colorHex; ctx2.textAlign = 'center';
+  ctx2.fillText(name, 128, 38);
+  const spriteMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c2), transparent: true });
+  const sprite = new THREE.Sprite(spriteMat);
+  sprite.scale.set(3, 0.75, 1); sprite.position.y = size * 0.5 + 0.8;
+  mesh.add(sprite);
+
+  const angle = Math.random() * Math.PI * 2;
+  customPlanets.push({ mesh, dist, speed: mesh.userData.speed, angle });
+
+  // Also add to select
+  const sel = document.getElementById('spaceObject');
+  const opt = document.createElement('option');
+  opt.value = name; opt.textContent = `✨ ${name} — Шинэ гариг`;
+  sel.appendChild(opt);
+
+  document.getElementById('newPlanetName').value = '';
+  document.getElementById('newPlanetDesc').value = '';
+  document.getElementById('newPlanetSize').value = 1;
+  document.getElementById('newPlanetDist').value = 10;
+
+  updateStats();
+  showToast(`"${name}" гариг нэмэгдлээ! 🎉`, 'ok');
+}
+
+function setColor(hex) {
+  document.getElementById('newPlanetColor').value = hex;
+}
+
+// STATS
+function updateStats() {
+  const notes = getNotes();
+  document.getElementById('statNotes').textContent = notes.length;
+  document.getElementById('statPlanets').textContent = 8 + customPlanets.length;
+  const explorers = new Set(notes.map(n => n.studentName)).size;
+  document.getElementById('statExplorers').textContent = explorers;
+}
+
+// localStorage helpers
+function getNotes() { return JSON.parse(localStorage.getItem('spaceNotes3d') || '[]'); }
+function setNotes(n) { localStorage.setItem('spaceNotes3d', JSON.stringify(n)); }
+
+// TOAST
+function showToast(msg, type) {
+  const t = document.createElement('div');
+  t.style.cssText = `position:fixed;bottom:24px;left:50%;transform:translateX(-50%);
+    background:${type==='ok'?'rgba(0,200,100,0.92)':'rgba(255,180,0,0.92)'};
+    color:#000;padding:10px 22px;border-radius:30px;font-size:13px;font-weight:600;
+    z-index:999;box-shadow:0 4px 20px rgba(0,0,0,0.4);animation:fadeIn 0.3s ease;
+    pointer-events:none;`;
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2800);
+}
+
+// Init sliders display
+document.getElementById('sizeVal').textContent = '1x';
+document.getElementById('distVal').textContent = '10AU';
+document.getElementById('newPlanetSize').oninput = function() { document.getElementById('sizeVal').textContent = this.value + 'x'; };
+document.getElementById('newPlanetDist').oninput = function() { document.getElementById('distVal').textContent = this.value + 'AU'; };
+
+// Sun userData
+sunMesh.userData = { name: 'Нар ☀️', info: 'Манай нарны аймгийн төв од. Температур: 5,500°C. Дэлхийгээс 109 дахин том.' };
+
+updateStats();
+</script>
+</body>
+</html>
